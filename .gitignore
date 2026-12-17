@@ -17,3 +17,5 @@ models/
 *.pth
 *.elf
 *.ckpt
+
+/archived/

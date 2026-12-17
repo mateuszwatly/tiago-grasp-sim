@@ -50,10 +50,9 @@ A fresh clone contains source code. The two trained weights, scans, generated ro
 
 Use Docker with NVIDIA GPU support. Copy `.env.isaac.example` to `.env.isaac` on a new machine and set `ACCEPT_EULA=Y` only after accepting the Isaac Sim license. Restore the two weights from the original training workspace. The trainer checks the trajectory and object metadata hashes against the checkpoint.
 
-To rebuild missing assets, use the TIAGo source image and the Isaac container. The archived Docker build supplies the robot description if the source image is missing.
+To rebuild missing assets, use the TIAGo source image and the Isaac container. The URDF export requires a local `tiago-grasp:jazzy-harmonic` image. Set `TIAGO_SOURCE_IMAGE` to use another image with the same ROS workspace.
 
 ```bash
-docker build -t tiago-grasp:jazzy-harmonic archived/
 ./isaac_sim/scripts/export_tiago_urdf.sh
 source .env.isaac
 docker run --rm --gpus "device=$ISAAC_GPU_0" -e ACCEPT_EULA="$ACCEPT_EULA" \
@@ -72,4 +71,3 @@ docker run --rm -e ACCEPT_EULA="$ACCEPT_EULA" -v "$PWD:/workspace" -w /workspace
 - [Curriculum](isaac_sim/mixed_curriculum.py) mixes four grocery scenes, four bowl sizes, two other dishware scenes and two focus scenes. The focus advances based on the last 48 preferred focus outcomes.
 - [PPO](isaac_sim/ppo.py) learns from preferred returns and trains the grasp ranker on the three measured returns.
 - [Physical policy](isaac_sim/physical_policy.py) proposes grasp sites. [Grasp execution](isaac_sim/physical_grasp.py) and the [Isaac runtime](isaac_sim/isaac_runtime.py) control the robot and measure contact.
-- [Archived workflows](archived/README.md) cover the earlier Gazebo stack, dataset collection and previous training stages.
