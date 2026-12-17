@@ -10,6 +10,7 @@ after geometric enclosure and a measured object rise.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 from datetime import datetime, timezone
 import json
@@ -56,8 +57,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--multi-gpu-rendering", action="store_true")
     parser.add_argument("--profile", choices=["quality", "fast", "rich", "rich-fast"], default="quality")
     parser.add_argument("--duration-hours", type=float, default=0.0)
+    parser.add_argument("--successes-only", action="store_true",
+                        help="Retain successful recordings and log outcomes for all attempts")
+    parser.add_argument("--warm-start", type=Path, help="Initial grocery RL policy checkpoint for a new run")
+    parser.add_argument("--start-stage", type=int, default=1, choices=range(1,8),
+                        help="Initial physical grasp curriculum stage (1 through 7)")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--path-policy", type=Path, help="Execute the predicted wrist sequence")
+    policy.add_argument("--grasp-policy", type=Path,
+                        help="Evaluate a pretrained state actor and record per-attempt physics outcomes")
+    parser.add_argument("--record-teacher-paths", action="store_true",
+                        help="Save control-rate wrist poses and commanded phase goals for successful teacher picks")
     parser.add_argument("--min-free-gb", type=float, default=20.0)
     parsed = parser.parse_args()
+    if parsed.record_teacher_paths:
+        if not parsed.grasp_policy:
+            parser.error("--record-teacher-paths requires --grasp-policy")
+        parsed.successes_only = True
     if parsed.episodes < 1 or parsed.num_envs < 1 or parsed.worker_count < 1:
         parser.error("episodes, num-envs, and worker-count must be positive")
     if not 0 <= parsed.worker_id < parsed.worker_count:
@@ -171,9 +187,23 @@ def create_object_slot(stage, path: str, object_assets: dict[str, Any]) -> None:
     mass_api.CreateMassAttr(0.15)
 
     for kind, definition in object_assets.items():
+        if definition.get("target_only") and not path.endswith("/slot_0"):
+            continue
         shape_path = f"{path}/proxy_{kind}"
         collision = definition["collision"]
-        if collision["shape"] == "sphere":
+        if collision["shape"] == "compound":
+            from grasp_parts import create_compound
+            create_compound(stage, shape_path, collision)
+            continue
+        if collision["shape"] == "hull":
+            geom = UsdGeom.Mesh.Define(stage, shape_path)
+            geom.CreatePointsAttr([Gf.Vec3f(*xyz) for xyz in collision["points"]])
+            faces = collision["faces"]
+            geom.CreateFaceVertexCountsAttr([3] * len(faces))
+            geom.CreateFaceVertexIndicesAttr([i for face in faces for i in face])
+            geom.CreateSubdivisionSchemeAttr("none")
+            UsdPhysics.MeshCollisionAPI.Apply(geom.GetPrim()).CreateApproximationAttr("convexHull")
+        elif collision["shape"] == "sphere":
             geom = UsdGeom.Sphere.Define(stage, shape_path)
             geom.CreateRadiusAttr(float(collision["radius"]))
         elif collision["shape"] == "cylinder":
@@ -203,6 +233,8 @@ def create_object_slot(stage, path: str, object_assets: dict[str, Any]) -> None:
                 ),
                 scale=appearance_transform.get("scale", [1.0, 1.0, 1.0]),
             )
+            if collision["shape"] == "hull":
+                appearance_prim.SetInstanceable(True)
             UsdGeom.Imageable(appearance_prim).MakeInvisible()
 
     semantics = Semantics.SemanticsAPI.Apply(root, "Class")
@@ -213,21 +245,32 @@ def create_object_slot(stage, path: str, object_assets: dict[str, Any]) -> None:
     color_semantics.CreateSemanticDataAttr("inactive")
 
 
+def enable_proxy(proxy, enabled):
+    if proxy.IsA(UsdGeom.Xform):
+        for piece in proxy.GetChildren():
+            UsdPhysics.CollisionAPI(piece).GetCollisionEnabledAttr().Set(enabled)
+    else:
+        UsdPhysics.CollisionAPI(proxy).GetCollisionEnabledAttr().Set(enabled)
+
+
 def activate_object(stage, slot_path: str, kind: str, color_name: str, assets) -> None:
     slot = stage.GetPrimAtPath(slot_path)
     UsdPhysics.MassAPI(slot).GetMassAttr().Set(float(assets[kind]["mass_kg"]))
     for candidate in assets:
+        if assets[candidate].get("target_only") and not slot_path.endswith("/slot_0"):
+            continue
         proxy = stage.GetPrimAtPath(f"{slot_path}/proxy_{candidate}")
         enabled = candidate == kind
-        UsdPhysics.CollisionAPI(proxy).GetCollisionEnabledAttr().Set(enabled)
+        enable_proxy(proxy, enabled)
         imageable = UsdGeom.Imageable(proxy)
         imageable.MakeVisible() if enabled and not assets[kind].get("appearance_usd") else imageable.MakeInvisible()
         appearance = stage.GetPrimAtPath(f"{slot_path}/appearance_{candidate}")
         if appearance.IsValid():
             appearance_imageable = UsdGeom.Imageable(appearance)
             appearance_imageable.MakeVisible() if enabled else appearance_imageable.MakeInvisible()
-    proxy_geom = UsdGeom.Gprim(stage.GetPrimAtPath(f"{slot_path}/proxy_{kind}"))
-    proxy_geom.GetDisplayColorAttr().Set([Gf.Vec3f(*COLORS[color_name])])
+    if assets[kind]["collision"]["shape"] != "compound":
+        proxy_geom = UsdGeom.Gprim(stage.GetPrimAtPath(f"{slot_path}/proxy_{kind}"))
+        proxy_geom.GetDisplayColorAttr().Set([Gf.Vec3f(*COLORS[color_name])])
     Semantics.SemanticsAPI.Get(slot, "Class").GetSemanticDataAttr().Set(kind)
     Semantics.SemanticsAPI.Get(slot, "Color").GetSemanticDataAttr().Set(color_name)
 
@@ -306,6 +349,16 @@ def quaternion_delta_rotvec(current, following) -> list[float]:
 
 class IsaacDatasetGenerator:
     def __init__(self) -> None:
+        self.actor = None
+        checkpoint = args.path_policy or args.grasp_policy
+        if checkpoint:
+            self.checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+            if args.path_policy:
+                from grasp_path import GraspPathPolicy
+                self.actor = GraspPathPolicy.load(checkpoint)
+            else:
+                from grasp_actor import GraspActor
+                self.actor = GraspActor.load(checkpoint)
         self.config = dict(base_config)
         if args.profile in ("fast", "rich-fast"):
             self.config.update(camera_width=640, camera_height=480,
@@ -334,7 +387,7 @@ class IsaacDatasetGenerator:
         self.events_path = self.session_dir / "events.jsonl"
         (self.session_dir / "config.json").write_text(json.dumps(
             {"generator": self.config, "objects": self.object_assets,
-             "seed": seed, "profile": args.profile,
+             "seed": seed, "profile": args.profile, "successes_only": args.successes_only,
              "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}, indent=2))
         self.log(
             "session_started",
@@ -349,6 +402,10 @@ class IsaacDatasetGenerator:
         self.stop_requested = True
 
     def log(self, event: str, **fields) -> None:
+        if self.actor is not None and args.successes_only and event in (
+            "episode_started", "episode_failed", "motion_phase_finished"
+        ):
+            return
         record = {"wall_time": utc_now(), "event": event, **fields}
         with self.events_path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record, sort_keys=True) + "\n")
@@ -421,17 +478,22 @@ class IsaacDatasetGenerator:
                 "gripper_left_finger_link" in prim_path
                 or "gripper_right_finger_link" in prim_path
             ) and prim.GetName() == "box"
-            UsdPhysics.CollisionAPI(prim).CreateCollisionEnabledAttr(is_finger_pad)
-            destination = (
-                enabled_robot_colliders if is_finger_pad else disabled_robot_colliders
-            )
+            if is_finger_pad and self.config.get("physical_grasps"):
+                from pxr import PhysxSchema
+                collision = PhysxSchema.PhysxCollisionAPI.Apply(prim)
+                collision.CreateRestOffsetAttr(0.)
+                collision.CreateContactOffsetAttr(.002)
+            enabled = is_finger_pad or (self.config.get("enable_arm_collisions", False)
+                                        and "/arm_1_link/" in prim_path)
+            UsdPhysics.CollisionAPI(prim).CreateCollisionEnabledAttr(enabled)
+            destination = enabled_robot_colliders if enabled else disabled_robot_colliders
             destination.append(prim_path)
         self.log(
             "robot_colliders_configured",
             enabled=enabled_robot_colliders,
             disabled_count=len(disabled_robot_colliders),
         )
-        create_table(self.stage, source_env, self.config)
+        self.create_surface(source_env)
         for slot in range(int(self.config["clutter_max_objects"])):
             create_object_slot(
                 self.stage, f"{source_env}/objects/slot_{slot}", self.object_assets
@@ -504,10 +566,15 @@ class IsaacDatasetGenerator:
         self.world.scene.add(self.robots)
         self.object_views = []
         for slot in range(int(self.config["clutter_max_objects"])):
+            filters = []
+            if slot == 0 and self.config.get("physical_grasps"):
+                filters = left_finger_paths + right_finger_paths
             view = RigidPrim(
                 prim_paths_expr=[f"{env}/objects/slot_{slot}" for env in self.env_paths],
                 name=f"object_slot_{slot}",
                 reset_xform_properties=False,
+                contact_filter_prim_paths_expr=filters,
+                max_contact_count=128 if filters else 0,
             )
             self.world.scene.add(view)
             self.object_views.append(view)
@@ -534,7 +601,8 @@ class IsaacDatasetGenerator:
             dof_names=list(self.robots.dof_names),
             body_names=list(self.robots.body_names),
         )
-        self.setup_replicator()
+        if self.actor is None:
+            self.setup_replicator()
 
     def get_link_world_poses(self, link_index: int):
         transforms = self.robots._physics_view.get_link_transforms()
@@ -572,16 +640,107 @@ class IsaacDatasetGenerator:
                 self.render_products.append(render_product)
                 self.render_writers.append(writer)
 
-    def configure_batch(self, episode_ids: list[int]) -> None:
-        self.active_episode_ids = episode_ids
-        self.trajectories = [[] for _ in episode_ids]
-        self.control_records = [[] for _ in episode_ids]
-        self.episode_records = []
+    def select_grasp(self, scene_objects, target_world, origin, env_random):
+        target = scene_objects[0]
+        if self.actor is not None:
+            from grasp_actor import scene_observation
+            with torch.inference_mode():
+                action = self.actor.decode(self.actor(scene_observation(scene_objects)))
+            yaw, height, opening = action.tolist()
+            return (yaw, target_world[2] + height, opening,
+                    {"method": "grasp_actor", "selected_yaw": yaw, "height_above_target_m": height})
+
+        yaw_offset = env_random.uniform(-math.pi, math.pi)
+        yaw_candidates = [
+            yaw_offset + index * (math.pi / 8.0) for index in range(16)
+        ]
+        approach_scores = []
+        for candidate_yaw in yaw_candidates:
+            candidate_approach = np.asarray(
+                [math.cos(candidate_yaw), math.sin(candidate_yaw)], dtype=float
+            )
+            wrist_xy = target_world[:2] - candidate_approach * 0.241575
+            distractor_clearances = [
+                float(
+                    np.linalg.norm(
+                        wrist_xy - (origin[:2] + obj["initial_position"][:2])
+                    )
+                )
+                for obj in scene_objects[1:]
+            ]
+            approach_scores.append(
+                min(distractor_clearances, default=float("inf"))
+            )
+        best_candidate = int(np.argmax(approach_scores))
+        yaw = yaw_candidates[best_candidate]
+        grasp_z = max(
+            float(self.config["table_height"]) + origin[2] + 0.065,
+            # Upper-side grasp retains pad overlap while avoiding the
+            # poorly tracked low-wrist pose of the imported TIAGo.
+            target_world[2] + min(0.035, 0.5 * float(
+                target["collision_proxy"].get("height", 2 * target["collision_proxy"]["radius"])
+            )),
+        )
+        opening = min(0.044, float(target["collision_proxy"].get("radius", 0.03)) + 0.005)
+        return (yaw, grasp_z, opening,
+                {"method": "maximum_clutter_clearance_over_16_horizontal_yaws", "selected_yaw": yaw,
+                 "minimum_wrist_clearance": approach_scores[best_candidate]})
+
+    def grasp_plan(self, scene_objects, target_world, origin, env_random):
+        yaw, grasp_z, opening, selection = self.select_grasp(
+            scene_objects, target_world, origin, env_random)
+        approach = np.array([math.cos(yaw), math.sin(yaw), 0.0], dtype=np.float32)
+        grasp_position = target_world - approach * 0.241575
+        grasp_position[2] = grasp_z
+        pregrasp = grasp_position.copy()
+        pregrasp[2] += float(self.config["pregrasp_height"])
+        lift = grasp_position.copy()
+        lift[2] += float(self.config["lift_distance"])
+        # arm_7 is the imported wrist frame, not Gazebo's grasp tool frame.
+        # The merged gripper pads lie 0.241575 m along wrist +Z.
+        c, s = math.cos(yaw / 2.0), math.sin(yaw / 2.0)
+        orientation = [c / math.sqrt(2), -s / math.sqrt(2),
+                       c / math.sqrt(2), s / math.sqrt(2)]
+        return {"waypoints": {"pregrasp": pregrasp.tolist(), "grasp": grasp_position.tolist(),
+                              "lift": lift.tolist(), "orientation_wxyz": orientation},
+                "approach_selection": selection, "finger_joint_command": opening}
+
+    def create_surface(self, source_env):
+        create_table(self.stage, source_env, self.config)
+
+    def arm_reset_seed(self, episode_id):
+        return seed + episode_id
+
+    def spawn_pose(self, env_random, slot, position):
+        return (position[0] + env_random.uniform(-.008, .008),
+                position[1] + env_random.uniform(-.008, .008),
+                env_random.uniform(-math.pi, math.pi))
+
+    def scene_layout(self, env_random, count, env_index):
         count_positions = [
             (x, y)
             for x in (0.69, 0.78, 0.87)
             for y in (-0.27, -0.135, 0.0, 0.135, 0.27)
         ]
+        anchors = [p for p in count_positions if p[0] <= 0.79 and abs(p[1]) <= 0.16]
+        anchor = env_random.choice(anchors)
+        candidates = [
+            p
+            for p in count_positions
+            if p != anchor
+            and math.hypot(p[0] - anchor[0], p[1] - anchor[1])
+            > float(self.config["target_clearance"])
+        ]
+        env_random.shuffle(candidates)
+        selected = [anchor, *candidates[: count - 1]]
+        kinds = [env_random.choice(sorted(self.object_assets)) for _ in range(count)]
+        return selected, kinds, float(self.config["table_height"])
+
+    def configure_batch(self, episode_ids: list[int]) -> None:
+        self.active_episode_ids = episode_ids
+        self.trajectories = [[] for _ in episode_ids]
+        self.control_records = [[] for _ in episode_ids]
+        self.episode_records = []
         object_positions = [np.zeros((len(episode_ids), 3), dtype=np.float32) for _ in self.object_views]
         object_orientations = [
             np.tile(
@@ -598,18 +757,8 @@ class IsaacDatasetGenerator:
                 int(self.config["clutter_max_objects"]),
             )
             active_counts.append(count)
-            anchors = [p for p in count_positions if p[0] <= 0.79 and abs(p[1]) <= 0.16]
-            anchor = env_random.choice(anchors)
-            candidates = [
-                p
-                for p in count_positions
-                if p != anchor
-                and math.hypot(p[0] - anchor[0], p[1] - anchor[1])
-                > float(self.config["target_clearance"])
-            ]
-            env_random.shuffle(candidates)
-            selected = [anchor, *candidates[: count - 1]]
-            kinds = [env_random.choice(sorted(self.object_assets)) for _ in range(count)]
+            selected, kinds, table_height = self.scene_layout(env_random, count, env_index)
+            count = len(kinds)
             color_names = list(COLORS)
             env_random.shuffle(color_names)
             scene_objects = []
@@ -622,17 +771,16 @@ class IsaacDatasetGenerator:
                     if collision["shape"] == "sphere"
                     else float(collision["height"]) / 2.0
                 )
+                x, y, object_yaw = self.spawn_pose(env_random, slot, position)
                 local = np.array(
                     [
-                        position[0] + env_random.uniform(-0.008, 0.008),
-                        position[1] + env_random.uniform(-0.008, 0.008),
-                        float(self.config["table_height"]) + center_height + 0.002,
+                        x, y,
+                        table_height + center_height + 0.002,
                     ],
                     dtype=np.float32,
                 )
                 world_position = self.env_origins[env_index] + local
                 object_positions[slot][env_index] = world_position
-                object_yaw = env_random.uniform(-math.pi, math.pi)
                 object_orientations[slot][env_index] = np.asarray(
                     [math.cos(object_yaw / 2.0), 0.0, 0.0, math.sin(object_yaw / 2.0)],
                     dtype=np.float32,
@@ -658,10 +806,12 @@ class IsaacDatasetGenerator:
             for slot in range(count, len(self.object_views)):
                 object_positions[slot][env_index] = far_position
                 for kind in self.object_assets:
+                    if self.object_assets[kind].get("target_only"):
+                        continue
                     proxy = self.stage.GetPrimAtPath(
                         f"{self.env_paths[env_index]}/objects/slot_{slot}/proxy_{kind}"
                     )
-                    UsdPhysics.CollisionAPI(proxy).GetCollisionEnabledAttr().Set(False)
+                    enable_proxy(proxy, False)
                     UsdGeom.Imageable(proxy).MakeInvisible()
                     appearance = self.stage.GetPrimAtPath(
                         f"{self.env_paths[env_index]}/objects/slot_{slot}/appearance_{kind}"
@@ -671,48 +821,8 @@ class IsaacDatasetGenerator:
 
             target = scene_objects[0]
             target_world = object_positions[0][env_index]
-            yaw_offset = env_random.uniform(-math.pi, math.pi)
-            yaw_candidates = [
-                yaw_offset + index * (math.pi / 8.0) for index in range(16)
-            ]
-            approach_scores = []
-            for candidate_yaw in yaw_candidates:
-                candidate_approach = np.asarray(
-                    [math.cos(candidate_yaw), math.sin(candidate_yaw)], dtype=float
-                )
-                wrist_xy = target_world[:2] - candidate_approach * 0.241575
-                distractor_clearances = [
-                    float(
-                        np.linalg.norm(
-                            wrist_xy - object_positions[slot][env_index, :2]
-                        )
-                    )
-                    for slot in range(1, count)
-                ]
-                approach_scores.append(
-                    min(distractor_clearances, default=float("inf"))
-                )
-            best_candidate = int(np.argmax(approach_scores))
-            yaw = yaw_candidates[best_candidate]
-            approach = np.array([math.cos(yaw), math.sin(yaw), 0.0], dtype=np.float32)
-            grasp_position = target_world - approach * 0.241575
-            grasp_position[2] = max(
-                float(self.config["table_height"]) + self.env_origins[env_index, 2] + 0.065,
-                # Upper-side grasp retains pad overlap while avoiding the
-                # poorly tracked low-wrist pose of the imported TIAGo.
-                target_world[2] + min(0.035, 0.5 * float(
-                    target["collision_proxy"].get("height", 2 * target["collision_proxy"]["radius"])
-                )),
-            )
-            pregrasp = grasp_position.copy()
-            pregrasp[2] += float(self.config["pregrasp_height"])
-            lift = grasp_position.copy()
-            lift[2] += float(self.config["lift_distance"])
-            # arm_7 is the imported wrist frame, not Gazebo's grasp tool frame.
-            # The merged gripper pads lie 0.241575 m along wrist +Z.
-            c, s = math.cos(yaw / 2.0), math.sin(yaw / 2.0)
-            orientation = [c / math.sqrt(2), -s / math.sqrt(2),
-                           c / math.sqrt(2), s / math.sqrt(2)]
+            plan = {} if args.path_policy else self.grasp_plan(
+                scene_objects, target_world, self.env_origins[env_index], env_random)
             target["task"] = {
                 "verb": "pick_up",
                 "target_instance_id": target["instance_id"],
@@ -731,17 +841,7 @@ class IsaacDatasetGenerator:
                     "objects": scene_objects,
                     "target": target,
                     "instruction": f"pick up the {target['color']} {target['type']}",
-                    "waypoints": {
-                        "pregrasp": pregrasp.tolist(),
-                        "grasp": grasp_position.tolist(),
-                        "lift": lift.tolist(),
-                        "orientation_wxyz": orientation,
-                    },
-                    "approach_selection": {
-                        "method": "maximum_clutter_clearance_over_16_horizontal_yaws",
-                        "selected_yaw": yaw,
-                        "minimum_wrist_clearance": approach_scores[best_candidate],
-                    },
+                    **plan,
                     "camera_inputs": ["head_rgb", "external_rgb"],
                     "camera_modalities": [
                         "rgb",
@@ -764,6 +864,7 @@ class IsaacDatasetGenerator:
                 }
             )
 
+        self.configure_physics()
         for slot, view in enumerate(self.object_views):
             padded = np.zeros((args.num_envs, 3), dtype=np.float32)
             padded_orientations = np.zeros((args.num_envs, 4), dtype=np.float32)
@@ -784,13 +885,13 @@ class IsaacDatasetGenerator:
 
         q = self.reset_joint_positions.clone()
         anchor = torch.tensor(
-            [0.17, -0.27, -1.35, 2.28, 1.22, 0.92, 1.57],
+            self.config.get("arm_reset", [0.17, -0.27, -1.35, 2.28, 1.22, 0.92, 1.57]),
             device=q.device,
             dtype=q.dtype,
         )
         for env_index, episode_id in enumerate(episode_ids):
             generator = torch.Generator(device=q.device)
-            generator.manual_seed(seed + episode_id)
+            generator.manual_seed(self.arm_reset_seed(episode_id))
             jitter = (torch.rand(7, generator=generator, device=q.device) - 0.5) * 0.06
             q[env_index, self.arm_indices] = anchor + jitter
             q[env_index, self.finger_indices] = 0.044
@@ -806,7 +907,12 @@ class IsaacDatasetGenerator:
             record["initial_target_world_position"] = json_value(initial_positions[env_index])
             self.log("episode_started", episode=record["episode_id"], target=record["target"])
 
+    def configure_physics(self) -> None:
+        """Apply any task-specific materials and mass before settling."""
+
     def capture(self, phase: str) -> None:
+        if self.actor is not None:
+            return
         rep.orchestrator.step(rt_subframes=1, pause_timeline=False)
         q = self.robots.get_joint_positions()
         qd = self.robots.get_joint_velocities()
@@ -854,7 +960,21 @@ class IsaacDatasetGenerator:
             record["replicator_frames"].append(self.frame_index)
         self.frame_index += 1
 
-    def record_control(self, phase: str, start_time: float, before, command) -> None:
+    def record_wrist(self, phase):
+        pos, quat = self.get_link_world_poses(self.ee_link_index)
+        fingers = self.joint_targets[:, self.finger_indices[0]]
+        for i, record in enumerate(self.episode_records):
+            self.trajectories[i].append({
+                "phase": phase, "t": float(self.world.current_time),
+                "wrist_local_wxyz": (pos[i].cpu().numpy() - self.env_origins[i]).tolist() + quat[i].tolist(),
+                "finger_joint_command": float(fingers[i])})
+
+    def record_control(self, phase: str, start_time: float, before, command) -> bool:
+        """Record a control step and let a feedback controller interrupt the motion."""
+        if args.record_teacher_paths:
+            self.record_wrist(phase)
+        if self.actor is not None:
+            return False
         after = self.robots.get_joint_positions()
         velocities = self.robots.get_joint_velocities()
         for i in range(len(self.episode_records)):
@@ -866,14 +986,22 @@ class IsaacDatasetGenerator:
                 "joint_positions_after": json_value(after[i]),
                 "joint_velocities_after": json_value(velocities[i]),
             })
+        return False
 
-    def move_end_effectors(self, targets, orientations, phase: str, active=None) -> list[bool]:
+    def arm_posture_delta(self, jacobian, regularized, arm_positions):
+        return 0.
+
+    def move_end_effectors(self, targets, orientations, phase: str, active=None, tolerance_scale=1.0) -> list[bool]:
         count = len(self.episode_records)
         target_pos = torch.as_tensor(targets, device=self.device, dtype=torch.float32)
         target_quat = torch.as_tensor(orientations, device=self.device, dtype=torch.float32)
         active = torch.as_tensor(
             [True] * count if active is None else active, device=self.device, dtype=torch.bool
         )
+        if args.record_teacher_paths:
+            for i, record in enumerate(self.episode_records):
+                record.setdefault("phase_goals", {})[phase] = (
+                    (target_pos[i].cpu().numpy() - self.env_origins[i]).tolist() + target_quat[i].tolist())
         converged = torch.zeros(count, dtype=torch.bool, device=self.device)
         if not bool(torch.any(active)):
             return [False] * count
@@ -888,10 +1016,10 @@ class IsaacDatasetGenerator:
             rotation_error = quaternion_error(target_quat, quaternions)
             converged = (
                 torch.linalg.norm(position_error, dim=-1)
-                <= float(self.config["ik_position_tolerance"])
+                <= tolerance_scale * float(self.config["ik_position_tolerance"])
             ) & (
                 torch.linalg.norm(rotation_error, dim=-1)
-                <= float(self.config["ik_orientation_tolerance"])
+                <= tolerance_scale * float(self.config["ik_orientation_tolerance"])
             )
             if bool(torch.all(converged | ~active)):
                 break
@@ -903,16 +1031,18 @@ class IsaacDatasetGenerator:
             # Bound Cartesian corrections so descent does not sweep a finger
             # sideways through the object while solving the final waypoint.
             position_error = position_error * torch.clamp(
-                0.01 / torch.linalg.norm(position_error, dim=-1, keepdim=True).clamp_min(1e-9), max=1.0)
+                self.config.get("max_control_step_m", .01) /
+                torch.linalg.norm(position_error, dim=-1, keepdim=True).clamp_min(1e-9), max=1.0)
             rotation_error = rotation_error * torch.clamp(
                 0.05 / torch.linalg.norm(rotation_error, dim=-1, keepdim=True).clamp_min(1e-9), max=1.0)
             error = torch.cat((position_error, rotation_error), dim=-1).unsqueeze(-1)
             jj_t = jacobian @ jacobian.transpose(1, 2)
-            delta = jacobian.transpose(1, 2) @ torch.linalg.solve(
-                jj_t + (damping * damping) * eye, error
-            )
+            regularized = jj_t + (damping * damping) * eye
+            delta = jacobian.transpose(1, 2) @ torch.linalg.solve(regularized, error)
             q = self.robots.get_joint_positions()
-            arm_q = q[:count, self.arm_indices] + torch.clamp(gain * delta.squeeze(-1), -0.08, 0.08)
+            current_arm = q[:count, self.arm_indices]
+            posture = self.arm_posture_delta(jacobian, regularized, current_arm)
+            arm_q = current_arm + torch.clamp(gain * delta.squeeze(-1) + posture, -0.08, 0.08)
             arm_q = torch.maximum(
                 torch.minimum(arm_q, self.upper_limits[:count, self.arm_indices]),
                 self.lower_limits[:count, self.arm_indices],
@@ -927,16 +1057,17 @@ class IsaacDatasetGenerator:
             self.robots.set_joint_position_targets(self.joint_targets)
             for _ in range(int(self.config["control_decimation"])):
                 self.world.step(render=False)
-            self.record_control(phase, control_start, before, command)
+            if self.record_control(phase, control_start, before, command):
+                return [False] * count
             if step % int(self.config["capture_every_control_steps"]) == 0:
                 self.capture(phase)
         positions, quaternions = self.get_link_world_poses(self.ee_link_index)
         converged = (
             torch.linalg.norm(target_pos - positions[:count], dim=-1)
-            <= float(self.config["ik_position_tolerance"])
+            <= tolerance_scale * float(self.config["ik_position_tolerance"])
         ) & (
             torch.linalg.norm(quaternion_error(target_quat, quaternions[:count]), dim=-1)
-            <= float(self.config["ik_orientation_tolerance"])
+            <= tolerance_scale * float(self.config["ik_orientation_tolerance"])
         )
         self.log("motion_phase_finished", phase=phase,
                  converged=json_value(converged & active),
@@ -960,7 +1091,8 @@ class IsaacDatasetGenerator:
             before = self.robots.get_joint_positions().clone()
             command = self.joint_targets.clone()
             self.world.step(render=False)
-            self.record_control(phase, control_start, before, command)
+            if self.record_control(phase, control_start, before, command):
+                return
             if step % 2 == 0:
                 self.capture(phase)
 
@@ -1006,6 +1138,11 @@ class IsaacDatasetGenerator:
             )
             vertical_overlap = center_height + 0.025 - midpoint_z_error
             object_diameter = 2.0 * radius
+            if collision["shape"] == "hull":
+                from grocery_policy import enclosure_section
+                object_diameter, midpoint_xy_error, vertical_overlap = enclosure_section(
+                    collision, json_value(object_orientations[env_index]), separation_vector,
+                    midpoint - object_position)
             minimum_separation = object_diameter + 0.004
             maximum_separation = object_diameter + 0.018
             valid = (
@@ -1077,12 +1214,22 @@ class IsaacDatasetGenerator:
             joint.CreateLocalRot1Attr(Gf.Quatf(1.0, 0.0, 0.0, 0.0))
         return attached
 
+    def discard_camera_frames(self, env_index: int, frames: list[int]) -> None:
+        frame_ids = set(frames)
+        env_dir = self.session_dir / "cameras" / f"env_{env_index:02d}"
+        for camera in ("head", "external"):
+            for path in (env_dir / camera).iterdir():
+                suffix = path.stem.rsplit("_", 1)[-1]
+                if suffix.isdecimal() and int(suffix) in frame_ids:
+                    path.unlink()
+
     def finish_batch(self, phase_results: dict[str, list[bool]]) -> None:
         final_positions, _ = self.object_views[0].get_world_poses()
         final_positions = final_positions.clone()
         # Replicator completion can stop the timeline and invalidate tensor views.
         # Snapshot the physical outcome first, then drain writes before indexing.
-        rep.orchestrator.wait_until_complete()
+        if self.render_writers:
+            rep.orchestrator.wait_until_complete()
         for env_index, record in enumerate(self.episode_records):
             initial = np.asarray(record["initial_target_world_position"], dtype=float)
             final = np.asarray(json_value(final_positions[env_index]), dtype=float)
@@ -1114,6 +1261,36 @@ class IsaacDatasetGenerator:
                     "trajectory_samples": len(self.trajectories[env_index]),
                 }
             )
+            self.all_records.append({"success": success, "failure_phase": record["failure_phase"]})
+            self.log(
+                "episode_completed" if success else "episode_failed",
+                episode=record["episode_id"],
+                target=record["target"]["type"],
+                failure_phase=record["failure_phase"],
+                object_rise=rise,
+                trajectory_samples=record["trajectory_samples"],
+            )
+            if self.actor is not None:
+                if args.successes_only and not success:
+                    continue
+                outcome = {key: record[key] for key in ("seed", "episode_id", "success", "failure_phase",
+                           "phase_results", "object_rise", "minimum_verified_lift", "approach_selection",
+                           "finger_joint_command", "pre_attachment_enclosure")}
+                outcome["target"] = record["target"]["type"]
+                if args.path_policy:
+                    outcome["predicted_path"] = record["predicted_path"]
+                    outcome["objects"] = record["objects"]
+                    outcome["ee_link"] = self.ee_link_name
+                if args.record_teacher_paths:
+                    outcome.update(teacher_sha256=self.checkpoint_sha256, ee_link=self.ee_link_name,
+                                   objects=record["objects"], phase_goals=record["phase_goals"],
+                                   wrist_samples=self.trajectories[env_index])
+                with (self.session_dir / "rollouts.jsonl").open("a") as stream:
+                    stream.write(json.dumps(outcome) + "\n")
+                continue
+            if args.successes_only and not success:
+                self.discard_camera_frames(env_index, record["replicator_frames"])
+                continue
             trajectory = self.trajectories[env_index]
             for sample_index, sample in enumerate(trajectory):
                 following = trajectory[min(sample_index + 1, len(trajectory) - 1)]
@@ -1150,12 +1327,6 @@ class IsaacDatasetGenerator:
             with (episode_dir / "trajectory.jsonl").open("w", encoding="utf-8") as stream:
                 for sample in trajectory:
                     stream.write(json.dumps(sample, sort_keys=True) + "\n")
-            self.log(
-                "episode_completed" if success else "episode_failed",
-                episode=record["episode_id"],
-                object_rise=rise,
-                trajectory_samples=len(trajectory),
-            )
             index_record = {
                 "episode_id": record["episode_id"], "success": success,
                 "failure_phase": record["failure_phase"], "object_rise": rise,
@@ -1167,14 +1338,8 @@ class IsaacDatasetGenerator:
             for index_name in (["episodes.jsonl", "successes.jsonl"] if success else ["episodes.jsonl"]):
                 with (self.session_dir / index_name).open("a") as stream:
                     stream.write(json.dumps(index_record) + "\n")
-            self.all_records.append({"success": success})
 
-    def run_batch(self, episode_ids: list[int]) -> None:
-        # Removing a successful grasp's fixed joint invalidates PhysX views.
-        # Rebuild handles before touching articulation/object tensors again.
-        self.world.reset()
-        self.configure_batch(episode_ids)
-        count = len(episode_ids)
+    def execute_grasp(self, count):
         orientations = [record["waypoints"]["orientation_wxyz"] for record in self.episode_records]
         pregrasp = [record["waypoints"]["pregrasp"] for record in self.episode_records]
         grasp = [record["waypoints"]["grasp"] for record in self.episode_records]
@@ -1198,13 +1363,53 @@ class IsaacDatasetGenerator:
         phase_results["approach"] = self.move_end_effectors(
             grasp, orientations, "approach", phase_results["pregrasp"]
         )
-        openings = [
-            min(0.044, float(record["target"]["collision_proxy"].get("radius", 0.03)) + 0.005)
-            for record in self.episode_records
-        ]
+        openings = [record["finger_joint_command"] for record in self.episode_records]
         self.command_gripper(openings, "close_gripper", phase_results["approach"])
         phase_results["enclosure"] = self.attach_targets(phase_results["approach"])
         phase_results["lift"] = self.move_end_effectors(lift, orientations, "lift", phase_results["enclosure"])
+        return phase_results
+
+    def predict_path(self, obs):
+        return self.actor(obs)
+
+    def execute_path(self, count):
+        from grasp_path import CLOSE_ROW, PATH_STAGES, path_observation
+
+        pos, quat = self.get_link_world_poses(self.ee_link_index)
+        origins = torch.as_tensor(self.env_origins[:count], dtype=pos.dtype, device=pos.device)
+        start = torch.cat((pos[:count] - origins, quat[:count]), dim=-1)
+        obs = torch.stack([path_observation(r["objects"], start[i])
+                           for i, r in enumerate(self.episode_records)])
+        with torch.inference_mode():
+            path = self.predict_path(obs)
+        for record, points in zip(self.episode_records, path.tolist()):
+            record.update(predicted_path=points, approach_selection={"method": "grasp_path_policy"},
+                          finger_joint_command=points[CLOSE_ROW][7])
+        active = [True] * count
+        phases = {}
+        for i, phase in enumerate(PATH_STAGES[1:], 1):
+            if i == CLOSE_ROW:
+                self.command_gripper(path[:, i, 7].tolist(), "close_gripper", active)
+                phase = "enclosure"
+                active = self.attach_targets(active)
+            else:
+                # Interior via points guide motion. Phase endpoints use the
+                # same tight IK tolerances used to verify teacher rollouts.
+                scale = 2.5 if phase.endswith("_mid") else 1.0
+                active = self.move_end_effectors(path[:, i, :3] + origins, path[:, i, 3:7],
+                                                 phase, active, tolerance_scale=scale)
+            phases[phase] = active
+        return phases
+
+    def run_batch(self, episode_ids: list[int]) -> None:
+        # Removing a successful grasp's fixed joint invalidates PhysX views.
+        # Rebuild handles before touching articulation/object tensors again.
+        self.world.reset()
+        self.configure_batch(episode_ids)
+        count = len(episode_ids)
+        if args.record_teacher_paths:
+            self.record_wrist("start")
+        phase_results = self.execute_path(count) if args.path_policy else self.execute_grasp(count)
         for _ in range(int(self.config["settle_steps"])):
             self.world.step(render=False)
         self.capture("hold_after_lift")
@@ -1247,6 +1452,19 @@ class IsaacDatasetGenerator:
                 "object pose",
             ],
         }
+        if self.actor is not None:
+            summary.update(profile="state_policy_eval", modalities=["initial scene geometry"],
+                           camera_resolution=None, checkpoint=str(args.path_policy or args.grasp_policy),
+                           checkpoint_sha256=self.checkpoint_sha256)
+            if args.path_policy:
+                summary.update(profile="wrist_path_eval",
+                               modalities=["initial scene geometry", "initial wrist pose", "predicted path"])
+            elif args.record_teacher_paths:
+                summary.update(profile="teacher_wrist_paths", modalities=["initial scene geometry",
+                               "measured wrist trajectory", "commanded phase goals", "finger command"])
+        if args.path_policy:
+            summary["failures_by_phase"] = dict(Counter(r["failure_phase"] for r in self.all_records
+                                                       if not r["success"]))
         summary_path = self.session_dir / "summary.json"
         temporary_path = summary_path.with_suffix(".tmp")
         temporary_path.write_text(
@@ -1281,7 +1499,8 @@ class IsaacDatasetGenerator:
     def close(self) -> None:
         for writer in self.render_writers:
             writer.detach()
-        rep.orchestrator.wait_until_complete()
+        if self.render_writers:
+            rep.orchestrator.wait_until_complete()
         if hasattr(self, "world"):
             self.world.stop()
 

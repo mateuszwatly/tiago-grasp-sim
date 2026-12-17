@@ -28,7 +28,8 @@ x-isaac-worker: &isaac-worker
     WORKER_COUNT: ${WORKER_COUNT:-1}
     ISAAC_RENDERER: ${ISAAC_RENDERER:-RaytracedLighting}
     ISAAC_MULTI_GPU_RENDERING: ${ISAAC_MULTI_GPU_RENDERING:-false}
-    ISAAC_OUTPUT_ROOT: /workspace/ready_datasets/isaac_clutter_pick
+    ISAAC_OUTPUT_ROOT: ${ISAAC_OUTPUT_ROOT:-/workspace/ready_datasets/isaac_clutter_pick}
+    ISAAC_SUCCESSES_ONLY: ${ISAAC_SUCCESSES_ONLY:-false}
   volumes:
     - ./:/workspace:rw
     - ./.isaac_cache/main:/isaac-sim/.cache:rw

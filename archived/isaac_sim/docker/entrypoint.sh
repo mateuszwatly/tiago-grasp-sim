@@ -39,6 +39,10 @@ generator_args=(
   --duration-hours "${DURATION_HOURS:-0}"
   --min-free-gb "${MIN_FREE_GB:-20}"
 )
+if [[ "${ISAAC_SUCCESSES_ONLY:-false}" == "true" ]]; then
+  generator_args+=(--successes-only)
+fi
+
 if [[ "${ISAAC_MULTI_GPU_RENDERING:-false}" == "true" ]]; then
   generator_args+=(--multi-gpu-rendering)
 fi

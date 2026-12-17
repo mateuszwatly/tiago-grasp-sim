@@ -4,6 +4,8 @@ This repository now has an Isaac Sim 6.2 data-generation path alongside the esta
 
 The Isaac generator is independent of the Gazebo/ROS heuristic. Its primary action is eight-dimensional: end-effector translation delta, rotation-vector delta, gripper command, and termination flag. Every step also preserves the full arm joint state. The scene can therefore train an end-effector policy without discarding the joint-level supervision needed for collision-aware control.
 
+For reinforcement learning with hollow bowls, rim and handle grasps, and contact-based lift verification, see [Training TIAGo to lift groceries and dishware](isaac_sim/GROCERY_RL.md).
+
 ## Host prerequisites
 
 Isaac Sim runs in NVIDIA's container and needs:
@@ -143,6 +145,13 @@ trajectories and identify camera environment and frame numbers. Camera files are
 shared across the session: retain the referenced frames when extracting episodes.
 Failed attempts remain available for analysis. These success labels include the
 geometrically gated attachment described above, not friction-only grasp validation.
+
+Set `ISAAC_SUCCESSES_ONLY=true` to retain only successful episodes and their
+camera files. The generator discards failed frames after the batch finishes
+writing. Both episode indexes then contain only successes, while `events.jsonl`
+and `summary.json` still account for every completed attempt. Set
+`ISAAC_OUTPUT_ROOT` to an absolute container path under `/workspace` to put the
+collection in a separate directory for export.
 
 Each batch rebuilds physics handles after removing grasp attachments, resets joint
 positions and velocities, and drains camera writes before publishing its episode

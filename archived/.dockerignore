@@ -1,0 +1,12 @@
+.git
+.env
+.docker.xauth
+recordings
+datasets
+README.md
+.env.isaac
+models
+ready_datasets
+*.elf
+*.pt
+**/__pycache__
