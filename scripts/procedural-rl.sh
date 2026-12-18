@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-}
-seed=${SEED:-810205}
+seed=${SEED:-810208}
 episodes=${EPISODES_RL:-36000}
 checkpoint=${CHECKPOINT:-recordings/grocery_rl_mixed/best.pt}
 options=()
@@ -24,8 +24,8 @@ case "$mode" in
         ;;
     *) echo "Usage: $0 preview MANIFEST.jsonl | train" >&2; exit 2 ;;
 esac
-if [[ ! $seed =~ ^[1-9][0-9]*$ || ! $episodes =~ ^[1-9][0-9]*$ ]] || (( episodes % 36 )); then
-    echo "Use a positive SEED and a positive EPISODES_RL divisible by 36." >&2
+if [[ ! $seed =~ ^[1-9][0-9]*$ || ! $episodes =~ ^[1-9][0-9]*$ ]] || (( episodes % 72 )); then
+    echo "Use a positive SEED and a positive EPISODES_RL divisible by 72." >&2
     exit 2
 fi
 inputs=(.env.isaac datasets/ycb_grocery/objects.json models/tiago_grasp_path/path.pt

@@ -592,7 +592,7 @@ class IsaacRuntime:
             record["initial_target_world_position"] = json_value(initial_positions[env_index])
             self.log("episode_started", episode=record["episode_id"], target=record["target"])
 
-    def move_end_effectors(self, targets, orientations, phase: str, active=None, tolerance_scale=1.0) -> list[bool]:
+    def move_end_effectors(self, targets, orientations, phase: str, active=None, tolerance_scale=1.0, timeout_steps=None) -> list[bool]:
         count = len(self.episode_records)
         target_pos = torch.as_tensor(targets, device=self.device, dtype=torch.float32)
         target_quat = torch.as_tensor(orientations, device=self.device, dtype=torch.float32)
@@ -605,7 +605,7 @@ class IsaacRuntime:
         eye = torch.eye(6, device=self.device).unsqueeze(0).repeat(count, 1, 1)
         damping = float(self.config["ik_damping"])
         gain = float(self.config["ik_gain"])
-        for step in range(int(self.config["phase_timeout_steps"])):
+        for step in range(int(timeout_steps or self.config["phase_timeout_steps"])):
             positions, quaternions = self.get_link_world_poses(self.ee_link_index)
             positions = positions[:count]
             quaternions = quaternions[:count]
@@ -692,10 +692,10 @@ class IsaacRuntime:
     def run_batch(self, episode_ids: list[int]) -> None:
         self.world.reset()
         self.configure_batch(episode_ids)
-        phases = self.execute_path(len(episode_ids))
-        for _ in range(int(self.config["settle_steps"])):
-            self.world.step(render=False)
-        self.finish_batch(phases)
+        if self.evaluating:
+            self.grasp(self.episode_records[0]["target"]["instance_id"])
+        else:
+            self.execute_attempt()
 
     def close(self) -> None:
         if hasattr(self, "world"):

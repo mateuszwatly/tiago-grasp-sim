@@ -3,10 +3,10 @@ import json
 import os
 from pathlib import Path
 
-from mixed_curriculum import MixedTraining, report
+from mixed_curriculum import FOCUS_START, MixedTraining, report
 from ppo import main, sim, atomic_json, InvalidTargetReset
 from grasp_parts import create_compound
-from procedural_scenes import VERSION, make_scene
+from procedural_scenes import VERSION, make_scene, focus_scene
 from pxr import Gf, UsdGeom, UsdLux, UsdPhysics
 
 
@@ -31,7 +31,7 @@ class ProceduralTraining(MixedTraining):
         summary = super().update_report(preferred_rows)
         # Revisit reachable failures. Do not feed impossible preflights or
         # validation scenes back into training. Retire a scene after one replay.
-        for row in preferred_rows:
+        for row in preferred_rows[:FOCUS_START]:
             recipe = row["scene"]
             if row["replayed"]:
                 self.replay.remove(recipe)
@@ -76,8 +76,8 @@ class ProceduralTraining(MixedTraining):
         kind, spec = recipe["target"], recipe["spec"]
         original = self.templates[kind]
         path = root+"/proxy_"+kind
-        if "collision" in spec:
-            shape = spec["collision"]
+        if original["collision"]["shape"] == "compound":
+            shape = spec.get("collision", original["collision"])
             create_compound(self.stage, path, shape)
         else:
             # Only slot zero is scaled. Leave every clutter slot at scan scale.
@@ -109,18 +109,17 @@ class ProceduralTraining(MixedTraining):
             layout = None
             nominal = False
             if not self.evaluating:
-                # Match replay type to the scheduled slot to preserve the grocery
-                # anchor, the four bowl sizes and the two fresh mastery trials.
-                if self.slot == self.update_number % 10 and self.trial_id < 100_000_000:
+                if self.slot >= FOCUS_START:
+                    return focus_scene(seed, self.templates, kind, self.level)
+                if self.slot == self.update_number % FOCUS_START and self.trial_id < 100_000_000:
                     replay = next((r for r in self.replay if r["target"] == kind), None)
                     self.replayed = replay is not None
-                if self.slot >= 10 and self.level < 4:
-                    layout = ("isolated","isolated","table","counter")[self.level]
                 nominal = self.slot < 4 and (self.update_number+self.slot)%2 == 0
             recipe = replay if self.replayed else make_scene(seed,self.templates,kind,layout,nominal)
         return recipe
 
     def run_batch(self, episode_ids):
+        self.restore_finger_drives()
         recipe = self.choose_recipe()
         if recipe != getattr(self, "recipe", None):
             # Editing a live mesh can invalidate PhysX tensor views or leave the

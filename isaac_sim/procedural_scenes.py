@@ -39,9 +39,13 @@ def sample_target(rng, name, template, nominal):
     shape = template["collision"]
     if name not in RANGES:
         scale = 1. if nominal or name in HELD_OUT | OVERSIZE else rng.uniform(.86, 1.08)
-        return dict(scale=scale, footprint=shape["footprint_radius"]*scale,
+        spec = dict(scale=scale, footprint=shape["footprint_radius"]*scale,
                     material="original", friction=rng.uniform(.65, 1.15),
                     mass_kg=template["mass_kg"]*scale**3*rng.uniform(.85,1.15))
+        if shape["shape"] == "compound":
+            # Held-out dishware uses its authored geometry at nominal size.
+            spec["collision"] = shape.copy()
+        return spec
     material = rng.choice(("metal", "rubberized") if name == "pan" else tuple(MATERIALS))
     factor, low, high = MATERIALS[material]
     limits = RANGES[name]
@@ -142,19 +146,40 @@ def make_scene(seed, assets, target=None, layout=None, nominal=False):
                 table_rgb=[rng.uniform(.15,.7) for _ in range(3)], light=rng.uniform(650,1500))
 
 
+def focus_scene(seed, assets, target, level):
+    # Start with exactly one object, arm reset and pose. Vary pose before physics.
+    if level < 2:
+        recipe = make_scene(810205 if level == 0 else seed, assets, target, "isolated")
+        shape = assets[target]["collision"]
+        recipe["spec"] = dict(collision=shape.copy(), footprint=shape["footprint_radius"],
+                              material="nominal", friction=.95, mass_kg=assets[target]["mass_kg"])
+        recipe["objects"][0]["footprint"] = shape["footprint_radius"]
+        recipe["table_height"] = .55
+        if level == 0:
+            recipe["objects"][0].update(xy=[.68, 0.], yaw=0.)
+        return recipe
+    return make_scene(seed, assets, target, "isolated" if level < 4 else None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=810205)
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--stride", type=int, default=1, help="Spacing for disjoint worker streams")
     parser.add_argument("--layout", choices=LAYOUTS)
+    parser.add_argument("--fixed-bowl", action="store_true",
+                        help="Repeat the first curriculum scene, including the same arm reset")
     assets = json.loads(ASSETS.read_text()) | DISHES
     parser.add_argument("--target", choices=sorted(k for k,v in assets.items() if not v.get("obstacle")))
     args = parser.parse_args()
+    if args.fixed_bowl and (args.target or args.layout):
+        parser.error("--fixed-bowl already specifies target and layout")
     if args.count < 1 or args.stride < 1:
         parser.error("count and stride must be positive")
     for i in range(args.count):
-        scene = make_scene(args.seed+i*args.stride, assets, args.target, args.layout)
+        seed = args.seed+i*args.stride
+        scene = (focus_scene(seed, assets, "small_bowl", 0) if args.fixed_bowl
+                 else make_scene(seed, assets, args.target, args.layout))
         print(json.dumps(scene, separators=(",",":"), allow_nan=False))
 
 

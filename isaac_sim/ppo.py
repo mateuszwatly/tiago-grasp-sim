@@ -12,7 +12,7 @@ import torch
 from torch.nn import functional as F
 
 
-SCENES_PER_UPDATE = 12
+SCENES_PER_UPDATE = 24
 CANDIDATES = 3
 BATCH = SCENES_PER_UPDATE * CANDIDATES
 EVAL_INTERVAL = 8
@@ -42,10 +42,10 @@ def stats(rows):
         "stable_grips": sum(r["stable_grip"] for r in rows),
         "lifts_10cm": sum(r["peak_rise_m"] >= .10 and not r["wrong_lift"] for r in rows),
         "holds": sum(r["held"] for r in rows),
-        "transports": len(wins),
+        "grasps": len(wins),
         "drops": sum(r["dropped"] for r in rows),
         "preflight_failures": sum(r["first_failed_phase"] == "preflight" for r in rows),
-        "retries": sum(bool(r["recovery"]) for r in rows),
+        "wrong_lifts": sum(r["wrong_lift"] for r in rows),
         "reward": float(np.mean([r["reward"] for r in rows])),
     }
 
@@ -156,7 +156,6 @@ class GroceryTraining(sim.IsaacRuntime):
             self.reset_attempts = self.validate_spawn(r)
         self.phase_errors = {}
         self.target_poses = {}
-        self.recovery = []
         self.watch_target = False
         self.spawn_xy = r["target"]["initial_position"][:2]
         self.initial_objects = []
@@ -283,7 +282,9 @@ class GroceryTraining(sim.IsaacRuntime):
                 rows.extend(group)
                 returns = torch.tensor([row["reward"] for row in group])
                 comparisons.append((descriptors,returns))
-                buffer.append((*sample, returns[preferred]))
+                # Shared action produces the entire set. Credit useful alternatives
+                # while prioritizing the decision that would execute at inference.
+                buffer.append((*sample, .75*returns[preferred] + .25*returns.max()))
                 self.forced_candidate = None
                 self.shared_action = None
                 self.paired_start = None

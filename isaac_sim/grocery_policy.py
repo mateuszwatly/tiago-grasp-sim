@@ -49,12 +49,12 @@ class GroceryPolicy(nn.Module):
     @classmethod
     def load(cls, checkpoint):
         state = torch.load(checkpoint, weights_only=True, map_location="cpu")
-        if state["spec"]["version"] not in (3, 4):
+        if state["spec"]["version"] not in (3, 4, 5):
             raise ValueError("Expected physical or mixed grasp weights")
         if __package__:
             from .physical_policy import MixedPolicy
         else:
             from physical_policy import MixedPolicy
         model = MixedPolicy()
-        model.load_state_dict(state["model"])
+        model.initialize_from(state["model"])
         return model.eval()

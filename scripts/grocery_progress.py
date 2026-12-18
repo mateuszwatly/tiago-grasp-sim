@@ -1,5 +1,6 @@
 """Show procedural training performance from completed JSON reports, without Isaac or PyTorch."""
 import argparse
+from collections import Counter
 from pathlib import Path
 import json
 
@@ -19,17 +20,18 @@ def ratio(rows, key):
 
 def breakdown(label, rows):
     print(f"\n{label}")
-    print(f"{'Target':<18} {'Verified':>10} {'Held':>10} {'Transport':>10} {'Drops':>10}")
+    goal = "Transport" if rows and "verified_load" in rows[0] else "Grasp"
+    print(f"{'Target':<18} {'Contact':>10} {'Stable':>10} {goal:>10} {'Drops':>10}")
     for target in sorted({r["target"] for r in rows}):
         group = [r for r in rows if r["target"] == target]
         print(f"{target:<18}", " ".join(f"{ratio(group,k):>10}" for k in
-                                       ("verified_load", "held", "success", "dropped")))
+                                       ("opposed_contact", "stable_grip", "success", "dropped")))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--procedural", nargs="?", type=int, const=810205, default=810205, metavar="SEED",
-                        help="Show the procedural run for this seed (default 810205)")
+    parser.add_argument("--procedural", nargs="?", type=int, const=810208, default=810208, metavar="SEED",
+                        help="Show the procedural run for this seed (default 810208)")
     seed = parser.parse_args().procedural
     run = f"procedural_rl_{seed}"
     updates = RECORDINGS / run / "updates"
@@ -45,7 +47,8 @@ def main():
 
     panels = sorted(updates.glob("selection_*.json"))
     if panels:
-        print("\nFixed selection panel — completed transports")
+        metric = "grasps" if "grasps" in read(panels[0])["metrics"] else "transports"
+        print(f"\nFixed selection panel — completed {metric}")
         print(f"{'Update':>6} {'Groceries':>10} {'Dishware':>10} {'Apple':>10} {'Banana':>10} {'Bowls':>10}")
         for path in sorted(set(panels[:1] + panels[-6:])):
             panel = read(path)
@@ -57,11 +60,19 @@ def main():
 
     if train:
         window = train[-24:]
-        rows = [r for path in window for r in read(path)["trials"]
-                if r["candidate"] == r["preferred_candidate"]]
+        groups = []
+        for path in window:
+            trials = read(path)["trials"]
+            groups.extend(trials[i:i+3] for i in range(0, len(trials), 3))
+        rows = [g[g[0]["preferred_candidate"]] for g in groups]
+        any_pass = sum(any(r["success"] for r in g) for g in groups)
+        print(f"Preferred {ratio(rows, 'success')}   Any of three {any_pass}/{len(groups)}")
+        failures = Counter(r.get("skill_result", {}).get("failure") or r["first_failed_phase"]
+                           for r in rows if not r["success"])
+        print("Failures", dict(failures.most_common()))
         breakdown(f"Preferred training grasps over {len(window)} updates", rows)
         print(f"\nReplay queue {last['replay_size']}   Replayed scenes {sum(r['replayed'] for r in rows)}/{len(rows)}")
-        print("Preferred transports by layout")
+        print("Preferred successes by layout")
         for layout in sorted({r["scene"]["layout"] for r in rows}):
             group = [r for r in rows if r["scene"]["layout"] == layout]
             print(f"{layout:<18} {ratio(group, 'success'):>10}")
