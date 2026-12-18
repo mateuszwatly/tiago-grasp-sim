@@ -1,0 +1,13 @@
+{
+  "attempts": 9,
+  "lifts": 1,
+  "stable_grips": 2,
+  "lifts_10cm": 0,
+  "holds": 0,
+  "grasps": 0,
+  "drops": 0,
+  "preflight_failures": 0,
+  "wrong_lifts": 0,
+  "reward": 0.07742791308297052,
+  "upright_grasps": 0
+}

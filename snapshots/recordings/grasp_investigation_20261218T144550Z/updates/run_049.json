@@ -1,0 +1,303 @@
+{
+  "seed": 8378325837198,
+  "target": "small_bowl",
+  "spawn_xy": [
+    0.6800000071525574,
+    0.0
+  ],
+  "settled_position": [
+    0.6800001263618469,
+    3.242894308641553e-08,
+    0.5834999680519104
+  ],
+  "table_height_m": 0.55,
+  "scene_items": [
+    "small_bowl"
+  ],
+  "mass_kg": 0.095,
+  "friction": 0.95,
+  "stage": 7,
+  "reset_attempts": 1,
+  "candidate": 1,
+  "preferred_candidate": 1,
+  "attempts": [
+    {
+      "candidate": 1,
+      "proposals": [
+        {
+          "part": "rim",
+          "pad_xyz": [
+            0.6460476801207314,
+            0.04016106060846152,
+            0.6357924622325342
+          ],
+          "jaw_axis": [
+            -0.39336955993730677,
+            0.911604794697272,
+            -0.11931926751231077
+          ],
+          "width_m": 0.01,
+          "depth_m": 0.023337472230196,
+          "clearance_m": 0.25,
+          "forward": [
+            0.8927832826667411,
+            0.3477678758516552,
+            -0.2863485895135959
+          ],
+          "ik_position_m": 0.002857904955587067,
+          "ik_rotation_rad": 0.007656098242276188,
+          "feasible": true,
+          "under_lip": false,
+          "insertion_penalty": 0.0
+        },
+        {
+          "part": "rim",
+          "pad_xyz": [
+            0.7035328672945587,
+            -0.05496810949417836,
+            0.6508365139924056
+          ],
+          "jaw_axis": [
+            -0.7894104112703978,
+            0.6100278786829705,
+            -0.06853604750389722
+          ],
+          "width_m": 0.01,
+          "depth_m": 0.025585919618606567,
+          "clearance_m": 0.25,
+          "forward": [
+            0.41890149246695746,
+            0.45371364498626,
+            -0.7865529022019038
+          ],
+          "ik_position_m": 3.510833468576701e-16,
+          "ik_rotation_rad": 3.0583695345121816e-16,
+          "feasible": true,
+          "under_lip": true,
+          "insertion_penalty": 0.0
+        },
+        {
+          "part": "rim",
+          "pad_xyz": [
+            0.6214305543735584,
+            0.01542760917077593,
+            0.639904018137848
+          ],
+          "jaw_axis": [
+            -0.7112490152318105,
+            0.700305949178704,
+            0.0607981568527734
+          ],
+          "width_m": 0.01,
+          "depth_m": 0.025585919618606567,
+          "clearance_m": 0.25,
+          "forward": [
+            0.6000607717981222,
+            0.6499278825254353,
+            -0.46639127100005434
+          ],
+          "ik_position_m": 6.899726605218841e-10,
+          "ik_rotation_rad": 1.6260589652825634e-08,
+          "feasible": true,
+          "under_lip": true,
+          "insertion_penalty": 0.0017068026011552925
+        }
+      ]
+    }
+  ],
+  "action": [
+    0.49841198325157166,
+    0.3619924783706665,
+    -0.249160036444664,
+    -0.5011586546897888,
+    0.3125632405281067,
+    0.1472952663898468,
+    -0.19598287343978882,
+    -0.43338796496391296,
+    -0.17709431052207947,
+    -0.44592225551605225,
+    -0.1501757800579071,
+    -0.014667130075395107,
+    -0.08281608670949936,
+    0.20053631067276,
+    -0.42913660407066345,
+    0.046048980206251144
+  ],
+  "success": false,
+  "wrong_lift": false,
+  "rise_m": 0.0,
+  "peak_rise_m": 0.0,
+  "max_slip_m": 0.0,
+  "opposed_contact": false,
+  "peak_tilt_rad": 0.0,
+  "skill_result": {
+    "skill": "grasp",
+    "target": "small_bowl",
+    "success": false,
+    "failure": "overhead_mid",
+    "rise_m": 0.0,
+    "target_contact": false,
+    "wrong_lift": false,
+    "dropped": false,
+    "instance_id": "env0_slot0"
+  },
+  "hold_min_rise_m": null,
+  "hold_contact_steps": 0,
+  "hold_steps": 0,
+  "peak_opposing_force_n": 0.0,
+  "median_lift_force_n": null,
+  "stable_grip": false,
+  "held": false,
+  "dropped": false,
+  "final_contact": false,
+  "max_clutter_displacement_m": 0.0,
+  "phase_errors": {
+    "clearance_mid": {
+      "position_m": 0.014373637735843658,
+      "orientation_error": 0.001018351293168962,
+      "position_tolerance_m": 0.016,
+      "orientation_tolerance": 0.16,
+      "actual_pad_xyz": [
+        0.6520604491233826,
+        -0.18150722980499268,
+        0.8429862260818481
+      ],
+      "actual_finger_m": [
+        0.029910732060670853,
+        0.029780207201838493
+      ]
+    },
+    "clearance": {
+      "position_m": 0.008803351782262325,
+      "orientation_error": 0.031452834606170654,
+      "position_tolerance_m": 0.01,
+      "orientation_tolerance": 0.1,
+      "actual_pad_xyz": [
+        0.644860565662384,
+        -0.1977422833442688,
+        0.8650174140930176
+      ],
+      "actual_finger_m": [
+        0.02641582302749157,
+        0.026414522901177406
+      ]
+    },
+    "overhead_mid": {
+      "position_m": 0.000943973776884377,
+      "orientation_error": 0.21936306357383728,
+      "position_tolerance_m": 0.016,
+      "orientation_tolerance": 0.16,
+      "actual_pad_xyz": [
+        0.7415030598640442,
+        -0.1478470414876938,
+        0.8808826208114624
+      ],
+      "actual_finger_m": [
+        0.026413317769765854,
+        0.026410911232233047
+      ]
+    }
+  },
+  "first_failed_phase": "overhead_mid",
+  "target_poses": {
+    "clearance_mid": [
+      0.6800000667572021,
+      3.25308064930141e-08,
+      0.5834999680519104,
+      1.000000238418579,
+      6.548361852765083e-10,
+      6.461050361394882e-09,
+      -3.009336069226265e-08
+    ],
+    "clearance": [
+      0.6800000071525574,
+      3.249442670494318e-08,
+      0.5834999680519104,
+      1.000000238418579,
+      -1.5425030142068863e-09,
+      -1.4842953532934189e-09,
+      -1.3620592653751373e-08
+    ],
+    "overhead_mid": [
+      0.6800001263618469,
+      3.241439117118716e-08,
+      0.5834999680519104,
+      1.000000238418579,
+      1.0637450031936169e-08,
+      5.515175871551037e-09,
+      -5.977926775813103e-08
+    ]
+  },
+  "terms": {
+    "approach": 0.0,
+    "stable": 0.0,
+    "lift": 0.0,
+    "held": 0.0
+  },
+  "reward": 0.0,
+  "time_s": 3.850000200793147,
+  "focus_level": 1,
+  "family": "dishware",
+  "scene": {
+    "version": 1,
+    "seed": 810205,
+    "layout": "isolated",
+    "target": "small_bowl",
+    "spec": {
+      "collision": {
+        "shape": "compound",
+        "radius": 0.061,
+        "height": 0.067,
+        "widths": [
+          0.13,
+          0.13,
+          0.067
+        ],
+        "footprint_radius": 0.065,
+        "wall": 0.01,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      },
+      "footprint": 0.065,
+      "material": "nominal",
+      "friction": 0.95,
+      "mass_kg": 0.095
+    },
+    "objects": [
+      {
+        "kind": "small_bowl",
+        "xy": [
+          0.68,
+          0.0
+        ],
+        "yaw": 0.0,
+        "footprint": 0.065
+      }
+    ],
+    "table_height": 0.55,
+    "depth": 0.6463349684697713,
+    "width": 0.8373836715586213,
+    "panels": [],
+    "table_rgb": [
+      0.530717501364458,
+      0.5597477987090563,
+      0.4771905683095653
+    ],
+    "light": 1200.518443478713
+  },
+  "replayed": false,
+  "settled_xyz": [
+    [
+      0.6800001263618469,
+      3.242894308641553e-08,
+      0.5834999680519104
+    ]
+  ],
+  "label": [
+    "replay",
+    104749499258,
+    1
+  ],
+  "trace": []
+}

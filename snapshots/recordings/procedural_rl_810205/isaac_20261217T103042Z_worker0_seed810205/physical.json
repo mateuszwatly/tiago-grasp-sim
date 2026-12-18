@@ -1,0 +1,878 @@
+{
+  "actions": [
+    "yaw",
+    "height",
+    "transit_x",
+    "transit_y",
+    "clearance",
+    "pregrasp",
+    "grip",
+    "lift_height",
+    "grasp_x",
+    "grasp_y",
+    "pitch",
+    "roll",
+    "posture",
+    "along_part",
+    "depth",
+    "approach_x",
+    "approach_y",
+    "approach_speed",
+    "close_speed",
+    "lift_x",
+    "lift_y",
+    "lift_speed",
+    "preshape",
+    "lift_roll"
+  ],
+  "curriculum": [
+    [
+      [
+        "small_bowl"
+      ],
+      0.75
+    ],
+    [
+      [
+        "bowl"
+      ],
+      0.7
+    ],
+    [
+      [
+        "large_bowl",
+        "deep_bowl"
+      ],
+      0.6
+    ],
+    [
+      [
+        "small_bowl",
+        "bowl",
+        "large_bowl",
+        "deep_bowl",
+        "cup",
+        "mug",
+        "wide_mug",
+        "pan",
+        "plate",
+        "tray",
+        "open_box"
+      ],
+      0.6
+    ],
+    [
+      [
+        "small_bowl",
+        "bowl",
+        "large_bowl",
+        "deep_bowl",
+        "cup",
+        "mug",
+        "wide_mug",
+        "pan",
+        "plate",
+        "tray",
+        "open_box"
+      ],
+      0.5
+    ]
+  ],
+  "groceries": [
+    [
+      "apple",
+      "orange",
+      "tomato_soup_can"
+    ],
+    [
+      "banana",
+      "lemon",
+      "pear"
+    ],
+    [
+      "plum",
+      "mustard_bottle",
+      "strawberry",
+      "banana",
+      "apple"
+    ],
+    [
+      "potted_meat_can",
+      "cracker_box",
+      "gelatin_box",
+      "tomato_soup_can"
+    ]
+  ],
+  "selection": [
+    "apple",
+    "banana",
+    "orange",
+    "tomato_soup_can",
+    "apple",
+    "banana",
+    "pear",
+    "lemon",
+    "plum",
+    "mustard_bottle",
+    "cracker_box",
+    "strawberry",
+    "potted_meat_can",
+    "gelatin_box",
+    "orange",
+    "tomato_soup_can",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "cup",
+    "mug",
+    "wide_mug",
+    "pan",
+    "plate",
+    "tray",
+    "open_box",
+    "cup"
+  ],
+  "audit": [
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "small_bowl",
+    "bowl",
+    "large_bowl",
+    "deep_bowl",
+    "cup",
+    "mug",
+    "wide_mug",
+    "pan",
+    "plate",
+    "tray",
+    "open_box",
+    "wide_plate",
+    "wide_tray",
+    "peach",
+    "sugar_box",
+    "master_chef_can",
+    "pudding_box",
+    "apple",
+    "banana",
+    "orange",
+    "tomato_soup_can",
+    "apple",
+    "banana",
+    "pear",
+    "lemon",
+    "plum",
+    "mustard_bottle",
+    "cracker_box",
+    "strawberry",
+    "potted_meat_can",
+    "gelatin_box",
+    "orange",
+    "tomato_soup_can"
+  ],
+  "dishware": {
+    "small_bowl": {
+      "mass_kg": 0.095,
+      "target_only": true,
+      "name": "small_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.061,
+        "height": 0.067,
+        "widths": [
+          0.13,
+          0.13,
+          0.067
+        ],
+        "footprint_radius": 0.065,
+        "wall": 0.01,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "bowl": {
+      "mass_kg": 0.18,
+      "target_only": true,
+      "name": "bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.085,
+        "height": 0.083,
+        "widths": [
+          0.17800000000000002,
+          0.17800000000000002,
+          0.083
+        ],
+        "footprint_radius": 0.08900000000000001,
+        "wall": 0.009,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "large_bowl": {
+      "mass_kg": 0.24,
+      "target_only": true,
+      "name": "large_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.106,
+        "height": 0.09,
+        "widths": [
+          0.22,
+          0.22,
+          0.09
+        ],
+        "footprint_radius": 0.11,
+        "wall": 0.008,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "cup": {
+      "mass_kg": 0.11,
+      "target_only": true,
+      "name": "cup",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.041,
+        "height": 0.11,
+        "widths": [
+          0.082,
+          0.082,
+          0.11
+        ],
+        "footprint_radius": 0.041,
+        "wall": 0.006,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "mug": {
+      "mass_kg": 0.2,
+      "target_only": true,
+      "name": "mug",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.046,
+        "height": 0.105,
+        "widths": [
+          0.157,
+          0.092,
+          0.105
+        ],
+        "footprint_radius": 0.111,
+        "wall": 0.007,
+        "lip": 0.0,
+        "handle": "loop",
+        "rectangular": false
+      }
+    },
+    "pan": {
+      "mass_kg": 0.28,
+      "target_only": true,
+      "name": "pan",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.089,
+        "height": 0.06,
+        "widths": [
+          0.313,
+          0.178,
+          0.06
+        ],
+        "footprint_radius": 0.224,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": "bar",
+        "rectangular": false
+      }
+    },
+    "plate": {
+      "mass_kg": 0.15,
+      "target_only": true,
+      "name": "plate",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.102,
+        "height": 0.034,
+        "widths": [
+          0.212,
+          0.212,
+          0.034
+        ],
+        "footprint_radius": 0.106,
+        "wall": 0.007,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "tray": {
+      "mass_kg": 0.21,
+      "target_only": true,
+      "name": "tray",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.099,
+        "height": 0.052,
+        "widths": [
+          0.198,
+          0.198,
+          0.052
+        ],
+        "footprint_radius": 0.1400071426749364,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    },
+    "open_box": {
+      "mass_kg": 0.16,
+      "target_only": true,
+      "name": "open_box",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.078,
+        "height": 0.105,
+        "widths": [
+          0.156,
+          0.156,
+          0.105
+        ],
+        "footprint_radius": 0.11030865786510143,
+        "wall": 0.007,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    },
+    "deep_bowl": {
+      "mass_kg": 0.25,
+      "target_only": true,
+      "name": "deep_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.094,
+        "height": 0.117,
+        "widths": [
+          0.196,
+          0.196,
+          0.117
+        ],
+        "footprint_radius": 0.098,
+        "wall": 0.011,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "wide_mug": {
+      "mass_kg": 0.24,
+      "target_only": true,
+      "name": "wide_mug",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.052,
+        "height": 0.12,
+        "widths": [
+          0.16899999999999998,
+          0.104,
+          0.12
+        ],
+        "footprint_radius": 0.11699999999999999,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": "loop",
+        "rectangular": false
+      }
+    },
+    "wide_plate": {
+      "mass_kg": 0.25,
+      "target_only": true,
+      "name": "wide_plate",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.12,
+        "height": 0.04,
+        "widths": [
+          0.248,
+          0.248,
+          0.04
+        ],
+        "footprint_radius": 0.124,
+        "wall": 0.009,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "wide_tray": {
+      "mass_kg": 0.28,
+      "target_only": true,
+      "name": "wide_tray",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.116,
+        "height": 0.065,
+        "widths": [
+          0.232,
+          0.232,
+          0.065
+        ],
+        "footprint_radius": 0.16404877323527906,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    }
+  },
+  "window": 48,
+  "probe_step_m": [
+    0.0018,
+    0.004
+  ],
+  "scene_version": 1,
+  "replay_capacity": 128,
+  "stages": [
+    [
+      [
+        "small_bowl"
+      ],
+      0.75
+    ],
+    [
+      [
+        "bowl"
+      ],
+      0.7
+    ],
+    [
+      [
+        "large_bowl",
+        "deep_bowl"
+      ],
+      0.6
+    ],
+    [
+      [
+        "small_bowl",
+        "bowl",
+        "large_bowl",
+        "deep_bowl",
+        "cup",
+        "mug",
+        "wide_mug",
+        "pan",
+        "plate",
+        "tray",
+        "open_box"
+      ],
+      0.6
+    ],
+    [
+      [
+        "small_bowl",
+        "bowl",
+        "large_bowl",
+        "deep_bowl",
+        "cup",
+        "mug",
+        "wide_mug",
+        "pan",
+        "plate",
+        "tray",
+        "open_box"
+      ],
+      0.5
+    ]
+  ],
+  "assets": {
+    "small_bowl": {
+      "mass_kg": 0.095,
+      "target_only": true,
+      "name": "small_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.061,
+        "height": 0.067,
+        "widths": [
+          0.13,
+          0.13,
+          0.067
+        ],
+        "footprint_radius": 0.065,
+        "wall": 0.01,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "bowl": {
+      "mass_kg": 0.18,
+      "target_only": true,
+      "name": "bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.085,
+        "height": 0.083,
+        "widths": [
+          0.17800000000000002,
+          0.17800000000000002,
+          0.083
+        ],
+        "footprint_radius": 0.08900000000000001,
+        "wall": 0.009,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "large_bowl": {
+      "mass_kg": 0.24,
+      "target_only": true,
+      "name": "large_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.106,
+        "height": 0.09,
+        "widths": [
+          0.22,
+          0.22,
+          0.09
+        ],
+        "footprint_radius": 0.11,
+        "wall": 0.008,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "cup": {
+      "mass_kg": 0.11,
+      "target_only": true,
+      "name": "cup",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.041,
+        "height": 0.11,
+        "widths": [
+          0.082,
+          0.082,
+          0.11
+        ],
+        "footprint_radius": 0.041,
+        "wall": 0.006,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "mug": {
+      "mass_kg": 0.2,
+      "target_only": true,
+      "name": "mug",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.046,
+        "height": 0.105,
+        "widths": [
+          0.157,
+          0.092,
+          0.105
+        ],
+        "footprint_radius": 0.111,
+        "wall": 0.007,
+        "lip": 0.0,
+        "handle": "loop",
+        "rectangular": false
+      }
+    },
+    "pan": {
+      "mass_kg": 0.28,
+      "target_only": true,
+      "name": "pan",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.089,
+        "height": 0.06,
+        "widths": [
+          0.313,
+          0.178,
+          0.06
+        ],
+        "footprint_radius": 0.224,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": "bar",
+        "rectangular": false
+      }
+    },
+    "plate": {
+      "mass_kg": 0.15,
+      "target_only": true,
+      "name": "plate",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.102,
+        "height": 0.034,
+        "widths": [
+          0.212,
+          0.212,
+          0.034
+        ],
+        "footprint_radius": 0.106,
+        "wall": 0.007,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "tray": {
+      "mass_kg": 0.21,
+      "target_only": true,
+      "name": "tray",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.099,
+        "height": 0.052,
+        "widths": [
+          0.198,
+          0.198,
+          0.052
+        ],
+        "footprint_radius": 0.1400071426749364,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    },
+    "open_box": {
+      "mass_kg": 0.16,
+      "target_only": true,
+      "name": "open_box",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.078,
+        "height": 0.105,
+        "widths": [
+          0.156,
+          0.156,
+          0.105
+        ],
+        "footprint_radius": 0.11030865786510143,
+        "wall": 0.007,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    },
+    "deep_bowl": {
+      "mass_kg": 0.25,
+      "target_only": true,
+      "name": "deep_bowl",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.094,
+        "height": 0.117,
+        "widths": [
+          0.196,
+          0.196,
+          0.117
+        ],
+        "footprint_radius": 0.098,
+        "wall": 0.011,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "wide_mug": {
+      "mass_kg": 0.24,
+      "target_only": true,
+      "name": "wide_mug",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.052,
+        "height": 0.12,
+        "widths": [
+          0.16899999999999998,
+          0.104,
+          0.12
+        ],
+        "footprint_radius": 0.11699999999999999,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": "loop",
+        "rectangular": false
+      }
+    },
+    "wide_plate": {
+      "mass_kg": 0.25,
+      "target_only": true,
+      "name": "wide_plate",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.12,
+        "height": 0.04,
+        "widths": [
+          0.248,
+          0.248,
+          0.04
+        ],
+        "footprint_radius": 0.124,
+        "wall": 0.009,
+        "lip": 0.004,
+        "handle": null,
+        "rectangular": false
+      }
+    },
+    "wide_tray": {
+      "mass_kg": 0.28,
+      "target_only": true,
+      "name": "wide_tray",
+      "collision": {
+        "shape": "compound",
+        "radius": 0.116,
+        "height": 0.065,
+        "widths": [
+          0.232,
+          0.232,
+          0.065
+        ],
+        "footprint_radius": 0.16404877323527906,
+        "wall": 0.008,
+        "lip": 0.0,
+        "handle": null,
+        "rectangular": true
+      }
+    }
+  },
+  "controller": {
+    "dataset_version": 1,
+    "num_envs": 1,
+    "episodes": 36000,
+    "physics_dt": 0.008333333333333333,
+    "rendering_dt": 0.03333333333333333,
+    "control_decimation": 2,
+    "camera_width": 1280,
+    "camera_height": 960,
+    "capture_every_control_steps": 3,
+    "table_height": 0.55,
+    "table_size": [
+      0.66,
+      0.92,
+      0.04
+    ],
+    "environment_spacing": 3.0,
+    "clutter_min_objects": 2,
+    "clutter_max_objects": 8,
+    "target_clearance": 0.14,
+    "pregrasp_height": 0.1,
+    "lift_distance": 0.05,
+    "minimum_verified_lift": 0.025,
+    "ik_position_tolerance": 0.004,
+    "ik_orientation_tolerance": 0.04,
+    "ik_damping": 0.06,
+    "ik_gain": 0.65,
+    "phase_timeout_steps": 200,
+    "settle_steps": 20,
+    "random_seed": 0,
+    "renderer": "RaytracedLighting",
+    "enable_arm_collisions": true,
+    "physical_grasps": true,
+    "arm_reset": [
+      0.154,
+      0.268,
+      -1.927,
+      2.212,
+      2.067,
+      0.914,
+      1.46
+    ]
+  }
+}
