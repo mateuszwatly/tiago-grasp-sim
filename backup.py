@@ -107,7 +107,14 @@ def watch(args):
                 next_push = 0
                 print("Requested graceful stop before power-off", flush=True)
             reports = sorted((run/"updates").glob("train_*.json"))
-            level = json.loads(reports[-1].read_bytes())["focus"]["level"] if reports else 0
+            level = 0
+            if reports:
+                focus = json.loads(reports[-1].read_bytes())["focus"]
+                # The last report names the level just attempted. Trigger on its
+                # passing window, without waiting for the next update to finish.
+                level = focus["level"]
+                if level < 5 and focus["samples"] == 48 and focus["rate"] >= focus["threshold"]:
+                    level += 1
             if not active or time.time() >= next_push or level != last_level:
                 status = "running" if active else f"exited {s['ExitCode']}"
                 update = snapshot(args, status)
