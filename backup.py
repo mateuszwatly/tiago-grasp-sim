@@ -13,6 +13,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 BRANCH = "training/810208"
 RUN = "procedural_rl_810208"
+INTERVAL = 12 * 3600
 LOGIN = ["org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager"]
 FILES = ["latest.pt", "best.pt", "best_groceries.pt", "best_dishware.pt",
          "updates/train_*.json", "updates/eval_*.json", "updates/selection_*.json",
@@ -71,11 +72,17 @@ def snapshot(args, status):
     (folder / "status.json").write_text(json.dumps(dict(status=status, last_logged_update=update,
         planned_updates=500), indent=2)+"\n")
     git("add", "-f", "--", "snapshots")
-    if git("diff", "--cached", "--name-only"):
+    if git("diff", "--cached", "--name-only", "--", "snapshots"):
+        git("add", "--", "backup.py")
         git("commit", "-qm", f"Save TIAGo 810208 through update {update} ({status})")
     ref = "refs/heads/" + BRANCH
-    git("push", "origin", "HEAD:"+ref)
     head = git("rev-parse", "HEAD")
+    # Retry a previously committed snapshot if its push failed.
+    if git("ls-remote", "--exit-code", "origin", ref).split()[0] != head:
+        git("push", "origin", "HEAD:"+ref)
+    else:
+        print(f"Already backed up at {head}, skipping push", flush=True)
+        return update
     if git("ls-remote", "--exit-code", "origin", ref).split()[0] != head:
         raise RuntimeError("GitHub did not confirm the pushed commit")
     print(f"Verified {head} on GitHub, {status}, update {update}", flush=True)
@@ -91,9 +98,8 @@ def scheduled(deadline):
 
 
 def watch(args):
-    run = args.root / "recordings" / RUN
-    next_push = 0
-    last_level = None
+    next_push = int(git("log", "-1", "--format=%ct", "--", "snapshots")) + INTERVAL
+    print(f"Next routine backup check: {time.ctime(next_push)}", flush=True)
     requested = False
     while time.time() < args.deadline:
         try:
@@ -106,19 +112,10 @@ def watch(args):
                 requested = True
                 next_push = 0
                 print("Requested graceful stop before power-off", flush=True)
-            reports = sorted((run/"updates").glob("train_*.json"))
-            level = 0
-            if reports:
-                focus = json.loads(reports[-1].read_bytes())["focus"]
-                # The last report names the level just attempted. Trigger on its
-                # passing window, without waiting for the next update to finish.
-                level = focus["level"]
-                if level < 5 and focus["samples"] == 48 and focus["rate"] >= focus["threshold"]:
-                    level += 1
-            if not active or time.time() >= next_push or level != last_level:
+            if not active or time.time() >= next_push:
                 status = "running" if active else f"exited {s['ExitCode']}"
                 update = snapshot(args, status)
-                next_push, last_level = time.time()+3600, level
+                next_push = time.time() + INTERVAL
                 if not active:
                     if state(args)["StartedAt"] != s["StartedAt"]:
                         continue
